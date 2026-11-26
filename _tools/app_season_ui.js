@@ -8,6 +8,17 @@ Object.assign(ICON,{
   career:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="6" r="4"/><path d="M5.5 9.5 4.5 15 8 13l3.5 2-1-5.5"/></svg>',
 });
 function injTag(p){ return p.injury>0? ` <span class="pill" style="background:var(--injury-bg);color:var(--injury-text)">伤 ${p.injury>=300?'赛季':p.injury+'天'}</span>`:''; }
+function seriesStatus(sr){
+  if(sr.w!=null) return `${TEAMS[sr.w].nick}${sr.round===4?'夺冠':'晋级'}`;
+  if(sr.hw===sr.aw) return sr.hw?'战平':'未开打';
+  return `${TEAMS[sr.hw>sr.aw?sr.h:sr.a].nick}领先`;
+}
+function seriesLine(sr){
+  const mineFirst=sr.h===G.team;
+  const [mine,opp]=mineFirst?[sr.hw,sr.aw]:[sr.aw,sr.hw];
+  const other=TEAMS[mineFirst?sr.a:sr.h];
+  return `系列赛 <b>${esc(myTeam().nick)} ${mine}–${opp} ${esc(other.nick)}</b> · ${esc(seriesStatus(sr))}`;
+}
 function nextUserGame(){
   const S=G.season; if(!S) return null;
   if(S.phase==='reg'){ const n=S.games.findIndex(g=>g[3]==null && (g[1]===G.team||g[2]===G.team)); const g=n>=0?S.games[n]:null;
@@ -15,7 +26,9 @@ function nextUserGame(){
     if(ck && (!g || ck.day<=g[0])) return {key:'cup'+ck.id, day:ck.day, home:ck.h===G.team, opp:ck.h===G.team?ck.a:ck.h, label:{qf:'NBA 杯 1/4 决赛',sf:'NBA 杯半决赛',f:'NBA 杯决赛'}[ck.rd]};
     if(!g) return null;
     return {n, key:'r'+n, day:g[0], home:g[1]===G.team, opp:g[1]===G.team?g[2]:g[1], label:g[6]==='cup'?'常规赛 · NBA 杯小组赛':'常规赛'}; }
-  const t=userGameToday(); if(t) return {key:t.key, day:S.day, home:t.h===G.team, opp:t.h===G.team?t.a:t.h, label:t.label};
+  const day=S.phase==='po'?Math.max(S.day,S.poDay??S.day):S.day;
+  const t=poGamesToday(day).find(x=>x.h===G.team||x.a===G.team);
+  if(t) return {key:t.key, day, home:t.h===G.team, opp:t.h===G.team?t.a:t.h, label:t.label, series:t.series};
   return null;
 }
 let BUSY=false;
@@ -57,10 +70,10 @@ function vHome(v){
     const h=ug.g?ug.g[1]:ug.h, a=ug.g?ug.g[2]:ug.a, o=TEAMS[h===G.team?a:h], orr=R[o.i];
     gameCard=`<div class="card"><h3>今天有比赛 <span class="r">${esc(ug.label||'常规赛')}</span></h3>
       <div style="display:flex;align-items:center;gap:14px;justify-content:center;margin:6px 0 12px">${logo(TEAMS[h],52)}<b><span class="mfull">${esc(TEAMS[h].cn)}</span><span class="mshort">${esc(TEAMS[h].nick)}</span></b><span class="hint">主</span><span style="font-size:18px;color:var(--dim)">VS</span><span class="hint">客</span><b><span class="mfull">${esc(TEAMS[a].cn)}</span><span class="mshort">${esc(TEAMS[a].nick)}</span></b>${logo(TEAMS[a],52)}</div>
-      <div class="hint" style="text-align:center;margin-bottom:10px">${esc(o.cn)} ${orr.w}-${orr.l} · 前 8 人均值 ${o.top8.toFixed(1)}${ug.series?` · 系列赛 ${ug.series.h===G.team?ug.series.hw:ug.series.aw} : ${ug.series.h===G.team?ug.series.aw:ug.series.hw}`:''}</div>
+      <div class="hint" style="text-align:center;margin-bottom:10px">${esc(o.cn)} ${orr.w}-${orr.l} · 前 8 人均值 ${o.top8.toFixed(1)}${ug.series?`<div>${seriesLine(ug.series)}</div>`:''}</div>
       ${t.players.filter(p=>!(p.injury>0)).length<5?'<p class="bad">可上场球员不足五人，继续比赛将判负；可先到自由球员页补员。</p>':''}<div class="ctrl" style="justify-content:center"><button class="pri" id="golive" style="padding:9px 26px">看直播</button><button id="goquick">直接出结果</button><button id="gotac">先调战术</button><button id="pregame-opp" data-team="${o.i}">对手阵容</button></div></div>`;
   } else {
-    gameCard=`<div class="card"><h3>下一场 <span class="r">${ng?esc(ng.label):''}</span></h3>${ng?`<div style="display:flex;align-items:center;gap:10px">${logo(TEAMS[ng.opp],36)}<div><b>${ng.home?'主场':'客场'} 对 ${esc(TEAMS[ng.opp].cn)}</b><div class="hint">${dateTxt(ng.day,true)}</div></div></div>`:'<div class="hint">暂时没有你的比赛</div>'}</div>`;
+    gameCard=`<div class="card"><h3>下一场 <span class="r">${ng?esc(ng.label):''}</span></h3>${ng?`<div style="display:flex;align-items:center;gap:10px">${logo(TEAMS[ng.opp],36)}<div><b>${ng.home?'主场':'客场'} 对 ${esc(TEAMS[ng.opp].cn)}</b><div class="hint">${ng.series?'今日休息 · ':''}${dateTxt(ng.day,true)}开赛</div>${ng.series?`<div class="hint">${seriesLine(ng.series)}</div>`:''}</div></div>`:'<div class="hint">暂时没有你的比赛</div>'}</div>`;
   }
   const adv = (S.phase==='done'||S.fired)?'':`<div class="card"><h3>推进 <span class="r" id="advprog"></span></h3><div class="ctrl advgrid" style="margin-top:0">
       <button data-adv="day" ${ug?'disabled':''}>下一天</button><button data-adv="next" ${ug?'disabled':''}>到下一场</button><button data-adv="week">模拟一周</button>
@@ -165,7 +178,7 @@ function vPO(v){
   if(S.phase==='reg'){ const R=standings();
     v.innerHTML=`<h1>季后赛</h1><div class="sub">常规赛结束后开打。按现在的排名：</div><div class="row">${['东','西'].map(cf=>`<div class="col card tw"><h3>${cf}部</h3>${miniStand(confRank(R,cf).slice(0,10))}</div>`).join('')}</div>`; return; }
   const tn=i=>i==null?'<span class="hint">待定</span>':`${logo(TEAMS[i],16)} ${esc(TEAMS[i].nick)}`;
-  const sr=x=>`<div class="card" style="padding:9px;margin-bottom:8px;${(x.h===G.team||x.a===G.team)?'border-color:var(--acc)':''}"><div style="display:flex;justify-content:space-between"><span>${tn(x.h)}</span><b>${x.hw}</b></div><div style="display:flex;justify-content:space-between"><span>${tn(x.a)}</span><b>${x.aw}</b></div></div>`;
+  const sr=x=>`<div class="card" style="padding:9px;margin-bottom:8px;${(x.h===G.team||x.a===G.team)?'border-color:var(--acc)':''}"><div style="display:flex;justify-content:space-between"><span>${tn(x.h)}</span><b>${x.hw}</b></div><div style="display:flex;justify-content:space-between"><span>${tn(x.a)}</span><b>${x.aw}</b></div>${x.hw||x.aw?`<div class="hint">${esc(seriesStatus(x))}</div>`:''}</div>`;
   let html=`<h1>季后赛</h1><div class="sub">${phaseTxt()}${S.champion!=null?' · 总冠军 '+TEAMS[S.champion].cn:''}</div>`;
   if(S.playin) html+=`<div class="card tw"><h3>附加赛</h3><table><tbody>${S.playin.map(x=>`<tr><td>${x.cf}部 ${x.tag==='7v8'?'第 7 对第 8':x.tag==='9v10'?'第 9 对第 10':'争 8 号'}</td><td>${tn(x.h)}</td><td class="n">${x.score?x.score[0]+'-'+x.score[1]:''}</td><td>${tn(x.a)}</td><td>${x.w!=null?'胜者 '+tn(x.w):''}</td></tr>`).join('')}</tbody></table></div>`;
   if(S.po){ const col=(cf,r)=>S.po.series.filter(x=>x.cf===cf&&x.round===r).sort((a,b)=>a.slot-b.slot).map(sr).join('');

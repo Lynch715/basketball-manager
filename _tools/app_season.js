@@ -194,12 +194,14 @@ function playDay(userM){
       x.done(M.score[0],M.score[1],M.ot);
     });
   } else if(S.phase==='playin' || S.phase==='po'){
-    poGamesToday().forEach(x=>{
+    const slate=poGamesToday();
+    slate.forEach(x=>{
       let M;
       if((x.h===G.team||x.a===G.team) && userM){ M=userM; recordGame(M,x.h,x.a,{n:x.n,key:x.key},true); }
       else M=simGame(x.h,x.a,{n:x.n,key:x.key},true);
       x.done(M.score[0],M.score[1],M.ot);
     });
+    if(S.phase==='po' && slate.length) S.poDay=S.day+2;
   }
   endDay();
 }
@@ -344,13 +346,13 @@ function seriesSeedRank(sr){ // 主场优势：战绩更好的一方
   const S=G.season, f=i=>S.final.find(x=>x.i===i); const A=f(sr.h), B=f(sr.a);
   return (A.w-A.l)>=(B.w-B.l);
 }
-function poGamesToday(){
+function poGamesToday(day=G.season.day){
   const S=G.season, out=[];
   if(S.phase==='playin'){
-    S.playin.forEach((x,k)=>{ if(x.w==null && x.day===S.day) out.push({h:x.h,a:x.a,n:5000+k,key:'pi'+k,label:`附加赛 ${x.cf}部 ${x.tag==='7v8'?'第 7 对第 8':x.tag==='9v10'?'第 9 对第 10':'争夺 8 号种子'}`,done:(hs,as)=>{ x.w=hs>as?x.h:x.a; x.score=[hs,as]; }}); });
+    S.playin.forEach((x,k)=>{ if(x.w==null && x.day===day) out.push({h:x.h,a:x.a,n:5000+k,key:'pi'+k,label:`附加赛 ${x.cf}部 ${x.tag==='7v8'?'第 7 对第 8':x.tag==='9v10'?'第 9 对第 10':'争夺 8 号种子'}`,done:(hs,as)=>{ x.w=hs>as?x.h:x.a; x.score=[hs,as]; }}); });
     return out;
   }
-  if(S.phase!=='po' || S.day<S.poDay) return out;
+  if(S.phase!=='po' || day<S.poDay) return out;
   S.po.series.filter(sr=>sr.round===S.po.round && sr.w==null).forEach((sr,k)=>{
     const gn=sr.games.length; const higher=seriesSeedRank(sr)?sr.h:sr.a, lower=higher===sr.h?sr.a:sr.h;
     const homeHigher=[0,1,4,6].includes(gn);

@@ -60,21 +60,39 @@ function growthBase(p, age){
 }
 function trainMul(ti, d){ if(ti<0) return 1; const lv=tmeta(ti).staff.trn; return d>0? .7+.1*lv : 1.3-.1*lv; }
 function bumpOvr(p, dir, keys, age){
-  const target=clamp(p.ovr+dir,30,99); let n=0;
-  while(calcOvr(p)!==target && n++<8){ const ks= dir>0? (keys && rnd01()<.8? keys : KEYS) : (age>=30? PHYS : KEYS); const k=pickOne(ks); p.a[k]=clamp(p.a[k]+dir,20,99); }
-  p.ovr=calcOvr(p);
+  const start=p.ovr, weights=OVR_W[p.pos][1];
+  const available=KEYS.filter((k,i)=>weights[i]>0 && (dir>0?p.a[k]<99:p.a[k]>20));
+  const preferred=dir>0?keys:age>=30?PHYS:null;
+  const focus=(preferred||[]).filter(k=>available.includes(k));
+  for(let n=0; n<8 && p.ovr===start && available.length; n++){
+    const k=pickOne(focus.length && (dir<0 || rnd01()<.8)?focus:available);
+    p.a[k]+=dir;
+    if(p.a[k]===20 || p.a[k]===99){
+      available.splice(available.indexOf(k),1);
+      const i=focus.indexOf(k);
+      if(i>=0) focus.splice(i,1);
+    }
+    p.ovr=calcOvr(p);
+  }
+  return p.ovr!==start;
 }
 function growthTick(){
   const S=G.season, yr=S.year+1, R=standings(); let changed=false;
+  S.ovr0??={};
   TEAMS.forEach(t=>{ const m=tmeta(t.i), I=INTEN[m.inten], tg=Math.max(1,R[t.i].g);
     t.players.forEach(p=>{
+      S.ovr0[p.id]??=p.ovr;
       const age=ageOf(p,yr), base=growthBase(p,age), q=S.ps[p.id];
       const mm= base>0 && age<=24? minMul(q?q.min/tg:0, p.contract&&p.contract[2]==='tw') : 1;
       const step=base*.4/12*trainMul(t.i,base)*(base>0?I[1]:1)*mm;
       p.gx=(p.gx||0)+step;
-      const keys=FOCUS[p.tf||m.focus][1];
-      if(p.gx>=1){ p.gx-=1; if(p.ovr<p.pot){ const o=p.ovr; bumpOvr(p,1,keys,age); changed=changed||p.ovr!==o; } }
-      else if(p.gx<=-1){ p.gx+=1; const o=p.ovr; bumpOvr(p,-1,null,age); changed=changed||p.ovr!==o; }
+      const dir=p.gx>=1?1:p.gx<=-1?-1:0;
+      if(!dir) return;
+      if(dir>0?p.ovr>=Math.min(p.pot,99):p.ovr<=30){ p.gx-=dir; return; }
+      if(bumpOvr(p,dir,FOCUS[p.tf||m.focus][1],age)){
+        p.gx-=dir;
+        changed=true;
+      }
     });
   });
   if(changed) reindex();
@@ -137,12 +155,12 @@ function vTrain(v){
     <div class="card"><h3>训练安排</h3>
       <div style="margin-bottom:8px">全队重点 <select id="tfocus">${Object.entries(FOCUS).map(([k,[n]])=>`<option value="${k}" ${m.focus===k?'selected':''}>${n}</option>`).join('')}</select>
         强度 <select id="tint">${Object.entries(INTEN).map(([k,[n]])=>`<option value="${k}" ${m.inten===k?'selected':''}>${n}</option>`).join('')}</select></div>
-      <div class="hint">强度${INTEN[m.inten][0]}：赛季中成长 ×${INTEN[m.inten][1]}，伤病 ×${INTEN[m.inten][2]}，每天恢复 ${INTEN[m.inten][3]} 点体能。成长每两周结算一次，全年成长的四成在赛季里，六成在休赛期。训练重点决定赛季里长的是哪些属性。</div></div>
+      <div class="hint">强度${INTEN[m.inten][0]}：赛季中成长 ×${INTEN[m.inten][1]}，伤病 ×${INTEN[m.inten][2]}，本队每天恢复 ${dailyRecover(t.i)} 点体能。常规赛每两周结算成长，新秀和其他年轻球员的成长也受上场时间影响。进度攒满后会提升属性，达到总评门槛才会涨 1 点。全年成长的四成在常规赛结算，六成在休赛期。</div></div>
     <div class="card"><h3>更衣室 <span class="r">化学反应</span></h3><div class="fitbar">${bar(m.chem,100,m.chem>=60?'var(--bar-good)':m.chem>=40?'var(--bar-warn)':'var(--bar-bad)')}<b>${Math.round(m.chem)}</b></div>
       <div class="hint" style="margin-top:6px">阵容稳定、大家士气高、赢球，化学反应会慢慢涨；每来一个新人会掉一截。比赛里命中率 ${m.chem>=50?'+':''}${((m.chem-50)/50).toFixed(1)}%。</div></div>
    </div>
-   <div class="col card tw" style="min-width:340px;flex:1.5"><h3>球员</h3><table><thead><tr><th>球员</th><th class="n">总评</th><th class="n">潜力</th><th class="n">本季</th><th class="n">士气</th><th>个人重点</th></tr></thead><tbody>
-    ${ps.map(p=>{ const d=ovr0[p.id]!=null? p.ovr-ovr0[p.id] : 0; return `<tr><td class="cl" data-id="${p.id}"><b>${esc(p.cn)}</b>${legendBadge(p)} <span class="hint">${POS_CN[p.pos]} · ${p.age}</span>${injTag(p)}</td><td class="n">${ovrTag(p.ovr)}</td><td class="n">${p.pot}</td><td class="n">${deltaTag(d)}</td><td class="n">${morTag(p)}</td>
+   <div class="col card tw" style="min-width:340px;flex:1.5"><h3>球员</h3><table><thead><tr><th>球员</th><th class="n">总评</th><th class="n">潜力</th><th class="n">本季总评变化</th><th class="n">士气</th><th>个人重点</th></tr></thead><tbody>
+    ${ps.map(p=>{ const d=p.ovr-(ovr0[p.id]??p.ovr), progress=S?.phase==='reg' && p.ovr<p.pot && p.gx>0?Math.floor(Math.min(1,p.gx)*100):0; return `<tr><td class="cl" data-id="${p.id}"><b>${esc(p.cn)}</b>${legendBadge(p)} <span class="hint">${POS_CN[p.pos]} · ${p.age}</span>${injTag(p)}</td><td class="n">${ovrTag(p.ovr)}</td><td class="n">${p.pot}</td><td class="n">${deltaTag(d)}${progress?`<div class="hint">成长 ${progress}%</div>`:''}</td><td class="n">${morTag(p)}</td>
       <td><select data-tf="${p.id}"><option value="">跟全队</option>${Object.entries(FOCUS).map(([k,[n]])=>`<option value="${k}" ${p.tf===k?'selected':''}>${n}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table>
     <p class="hint" style="margin-top:8px">士气影响比赛发挥（最多 ±3%）和续约要价。上场时间达到他的预期、球队赢球，士气就往上走；士气太低会公开要求交易，续约时也不肯留。</p></div></div>`;
   v.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{ const k=b.dataset.st, d=+b.dataset.d; const nv=m.staff[k]+d; if(nv<1||nv>5||(d>0&&used>=10)) return; m.staff[k]=nv; if(k==='sct') refreshScout(); save(); vTrain(v); });

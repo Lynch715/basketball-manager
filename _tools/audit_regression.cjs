@@ -165,6 +165,52 @@ check('休赛期伤病和体能恢复后，刷新不再复活旧伤',`
     injuryRecord:!!G.season.inj[id],conditionRecord:!!G.season.cond[id]})
 `,{injury:0,energy:1,injuryRecord:false,conditionRecord:false});
 
+check('新秀总评练满后保留未兑现进度，跨过门槛才结算一分',`
+  newSeason(2026);
+  const S=G.season, p=TEAMS.flatMap(t=>t.players).find(p=>p.cn==='金斯顿·弗莱明斯');
+  const start=p.ovr, defense=p.a.perD, originalPick=pickOne;
+  p.gx=1; p.tf='bal';
+  delete S.ovr0[p.id];
+  pickOne=keys=>keys.includes('perD')?'perD':originalPick(keys);
+  growthTick();
+  const carried=p.ovr===start && p.gx>=1 && p.a.perD===defense+8;
+  pickOne=keys=>keys.includes('handle')?'handle':originalPick(keys);
+  growthTick();
+  const crossed=p.ovr===start+1 && p.gx>=0 && p.gx<1;
+  p.gx=1; p.pot=p.ovr;
+  const atCap=JSON.stringify(p.a);
+  growthTick();
+  ({carried,crossed,baseline:S.ovr0[p.id]===start,potentialCap:p.ovr===p.pot && JSON.stringify(p.a)===atCap})
+`,{carried:true,crossed:true,baseline:true,potentialCap:true});
+
+check('系列赛比分跟随两队，主客场互换时领先方一致',`
+  G.team=13;
+  const text=sr=>seriesLine(sr).replace(/<[^>]+>/g,'');
+  const sr={h:7,a:13,hw:1,aw:3,w:null};
+  [text(sr),text({...sr,hw:3,aw:1}),text({...sr,hw:2,aw:2}),
+   text({h:13,a:7,hw:3,aw:1,w:null}),seriesStatus({...sr,round:4,w:13})]
+`,['系列赛 湖人 3–1 掘金 · 湖人领先','系列赛 湖人 1–3 掘金 · 掘金领先',
+    '系列赛 湖人 2–2 掘金 · 战平','系列赛 湖人 3–1 掘金 · 湖人领先','湖人夺冠']);
+
+check('季后赛旧档接着打，赛后休一天并恢复体能，刷新保留下场日期',`
+  newSeason(2026);
+  const S=G.season, opponent=1, id=G.rot.starters[0];
+  const sr={h:G.team,a:opponent,hw:1,aw:1,games:[{},{}],cf:'东',round:1,slot:0,w:null};
+  S.phase='po'; S.day=180; S.poDay=178; S.po={round:1,series:[sr]};
+  S.final=TEAMS.map(t=>({i:t.i,w:t.i===G.team?50:40,l:t.i===G.team?32:42}));
+  S.cond[id]=55; save(); load();
+  const start=G.season.day, canResume=!!userGameToday(), first=userGameToday().key;
+  playDay();
+  const afterGame=G.season.cond[id], next=nextUserGame();
+  const restDay=!userGameToday() && next.day===start+2 && next.series.games.length===3;
+  save(); load();
+  const restAfterReload=!userGameToday() && nextUserGame().key===next.key;
+  playDay();
+  const recovered=afterGame<100 && G.season.cond[id]===Math.min(100,afterGame+dailyRecover(G.team));
+  const nextGame=G.season.day===start+2 && userGameToday().key===next.key;
+  ({canResume,restDay,restAfterReload,recovered,nextGame,oneGameSettled:Object.keys(G.season.boxes).join()===first})
+`,{canResume:true,restDay:true,restAfterReload:true,recovered:true,nextGame:true,oneGameSettled:true});
+
 check('奢侈税分红总额等于税池，分红差最多一万',`
   newSeason(2026); settleTax();
   const fees=Object.values(G.season.fin), shares=fees.filter(x=>!x.tax).map(x=>x.share);
@@ -183,13 +229,13 @@ async function cacheScope(){
   const events={}, deleted=[], claimed=[];
   vm.runInNewContext(fs.readFileSync(path.join(root,'../sw.js'),'utf8'),{
     self:{addEventListener:(name,fn)=>{ events[name]=fn; },clients:{claim:()=>claimed.push(true)}},
-    caches:{keys:async()=>['bbm-v11-audit','bbm-v12-legend-drafts','bbm-v13-2003-draft','bbm-v14-theme','bbm-v15-2003-draft','bbm-v16-list-layout','bbm-v17-roster-ratings','bbm-v18-trade-finder','bbm-v19-live-lineup','other-game-v3'],
+    caches:{keys:async()=>['bbm-v11-audit','bbm-v12-legend-drafts','bbm-v13-2003-draft','bbm-v14-theme','bbm-v15-2003-draft','bbm-v16-list-layout','bbm-v17-roster-ratings','bbm-v18-trade-finder','bbm-v19-live-lineup','bbm-v20-playoff-rest','other-game-v3'],
       delete:async key=>deleted.push(key)}
   });
   let complete;
   events.activate({waitUntil:p=>{ complete=p; }});
   await complete;
-  assert.deepEqual(deleted,['bbm-v11-audit','bbm-v12-legend-drafts','bbm-v13-2003-draft','bbm-v14-theme','bbm-v15-2003-draft','bbm-v16-list-layout','bbm-v17-roster-ratings','bbm-v18-trade-finder']);
+  assert.deepEqual(deleted,['bbm-v11-audit','bbm-v12-legend-drafts','bbm-v13-2003-draft','bbm-v14-theme','bbm-v15-2003-draft','bbm-v16-list-layout','bbm-v17-roster-ratings','bbm-v18-trade-finder','bbm-v19-live-lineup']);
   assert.equal(claimed.length,1);
   console.log('PASS 篮球经理更新只清理自己的旧缓存');
 }
