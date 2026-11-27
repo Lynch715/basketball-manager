@@ -136,8 +136,25 @@ input[type=number]{width:58px;text-align:right}
 #pbp div .t{color:var(--dim2);font-variant-numeric:tabular-nums;flex:0 0 64px;font-size:12px}
 #pbp div.sc{background:var(--play-score)}#pbp div.q{color:var(--acc);font-weight:700;justify-content:center}
 .ctrl{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.pregame-actions,.pregame-scout{justify-content:center}
+.pregame-scout{display:flex;gap:7px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
 .modal>.box{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:16px;max-width:760px;width:100%;max-height:88vh;overflow-y:auto}
+.modal>.h2h-box{max-width:480px}
+.h2h-heading,.h2h-matchup,.h2h-summary,.h2h-game,.h2h-score{display:flex;align-items:center;gap:8px}
+.h2h-heading{justify-content:space-between}
+.h2h-heading h1{margin:0}
+.h2h-matchup{margin:10px 0 4px}
+.h2h-season{margin-top:14px}
+.h2h-season h2{margin:0 0 6px;font-size:14px}
+.h2h-summary{justify-content:space-between;padding:9px 10px;background:var(--bg3);border-radius:6px}
+.h2h-summary strong{font-size:16px}
+.h2h-games{list-style:none;margin:4px 0 0;padding:0}
+.h2h-game{min-height:48px;padding:6px 0;border-bottom:1px solid var(--divider)}
+.h2h-game button{white-space:nowrap;padding-inline:8px}
+.h2h-score{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.h2h-archive{margin-top:14px;border-top:1px solid var(--line)}
+.h2h-archive summary{padding:12px 0 2px;cursor:pointer}
 .selrow{cursor:pointer}.selrow.sel td{background:var(--selected)}
 .fitbar{display:flex;align-items:center;gap:6px}
 .syscard{border:1px solid var(--line);border-radius:7px;padding:9px 10px;cursor:pointer;background:var(--bg)}
@@ -200,6 +217,7 @@ td.wrap{white-space:normal;min-width:120px}
   .card select{max-width:100%}
   /* 手机：按钮和输入框加高到手指好点的尺寸；输入框 16px，避免 iPhone 聚焦时自动放大 */
   button{min-height:40px;padding:8px 14px}
+  .pregame-scout{flex-basis:100%}
   button.sm{min-height:34px;padding:6px 11px;font-size:13px}
   .player-link,.jersey-form input{min-height:36px}
   select,input[type=number]{font-size:16px;min-height:38px;padding:6px 8px}
@@ -1824,6 +1842,7 @@ function vPick(v){
     const S=G.season;
     if(S && S.phase==='done' && !W.off){ G.board={conf:55}; S.fired=false; startOffseason(); G.view='off'; }       // 赛季末换队：带新球队进休赛期
     else if(S && !W.off && S.phase!=='done'){ S.fired=false; const rank=TEAMS.slice().sort((a,b)=>b.top8-a.top8).findIndex(t=>t.i===G.team)+1; const tier=rank<=3?0:rank<=8?1:rank<=16?2:rank<=22?3:4;
+      if(Array.isArray(S.managedTeams) && !S.managedTeams.includes(G.team)) S.managedTeams.push(G.team);
       S.board={rank,tier,conf:55}; S.inbox.push({d:S.day,t:'新的工作',b:`你接手了${TEAMS[G.team].cn}。老板的要求：${GOALS[tier].txt}。`}); G.view='home'; }   // 赛季中途接手
     else if(W.off){ G.view='off'; }
     else { G.board=null; newSeason(W.year); G.view='home'; }
@@ -2301,6 +2320,8 @@ function dayOf(dt){ return Math.round((dt - SEASON_START)/86400000); }
 function dateOf(d){ const x=new Date(SEASON_START); x.setDate(x.getDate()+d); return x; }
 const WEEK='日一二三四五六';
 function dateTxt(d, withWeek){ const x=dateOf(d); return `${x.getMonth()+1}月${x.getDate()}日${withWeek?' 周'+WEEK[x.getDay()]:''}`; }
+const PLAYOFF_ROUNDS=['','首轮','分区半决赛','分区决赛','总决赛'];
+const CUP_KO_LABELS={qf:'NBA 杯 1/4 决赛',sf:'NBA 杯半决赛',f:'NBA 杯决赛'};
 
 function srand(seed){ let a=seed>>>0; return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
@@ -2362,7 +2383,7 @@ function newSeason(year){
   const seed=(Date.now()%1e9)|0;
   const cupGroups=drawCupGroups(seed);
   const S={ year, seed, day:0, phase:'reg', games:genSchedule(seed, cupPairSet(cupGroups)), boxes:{}, ps:{}, pps:{}, cond:{}, inj:{},
-    inbox:[], playin:null, po:null, awards:null, champion:null, lastMonth:SEASON_START.getMonth(), userFinal:null, ovr0:{} };
+    inbox:[], playin:null, po:null, awards:null, champion:null, lastMonth:SEASON_START.getMonth(), userFinal:null, ovr0:{}, managedTeams:[G.team] };
   TEAMS.forEach(t=>t.players.forEach(p=>S.ovr0[p.id]=p.ovr));
   S.cup={groups:cupGroups, ko:null, champ:null}; ensureDraftClass(year+1); ensurePicks(year+1); ensurePicks(year+2);
   // 老板目标
@@ -2641,7 +2662,7 @@ function seriesSeedRank(sr){ // 主场优势：战绩更好的一方
 function poGamesToday(day=G.season.day){
   const S=G.season, out=[];
   if(S.phase==='playin'){
-    S.playin.forEach((x,k)=>{ if(x.w==null && x.day===day) out.push({h:x.h,a:x.a,n:5000+k,key:'pi'+k,label:`附加赛 ${x.cf}部 ${x.tag==='7v8'?'第 7 对第 8':x.tag==='9v10'?'第 9 对第 10':'争夺 8 号种子'}`,done:(hs,as)=>{ x.w=hs>as?x.h:x.a; x.score=[hs,as]; }}); });
+    S.playin.forEach((x,k)=>{ if(x.w==null && x.day===day) out.push({h:x.h,a:x.a,n:5000+k,key:'pi'+k,label:`附加赛 ${x.cf}部 ${x.tag==='7v8'?'第 7 对第 8':x.tag==='9v10'?'第 9 对第 10':'争夺 8 号种子'}`,done:(hs,as,ot)=>{ x.w=hs>as?x.h:x.a; x.score=[hs,as]; x.ot=ot; }}); });
     return out;
   }
   if(S.phase!=='po' || day<S.poDay) return out;
@@ -2650,10 +2671,26 @@ function poGamesToday(day=G.season.day){
     const homeHigher=[0,1,4,6].includes(gn);
     const h=homeHigher?higher:lower, a=homeHigher?lower:higher;
     out.push({h,a,n:6000+S.po.round*100+sr.slot*10+(sr.cf==='西'?50:0)+gn, key:`po${S.po.round}${sr.cf}${sr.slot}g${gn}`,
-      label:`${['','首轮','分区半决赛','分区决赛','总决赛'][sr.round]} 第 ${gn+1} 场`, series:sr,
-      done:(hs,as)=>{ const w=hs>as?h:a; if(w===sr.h) sr.hw++; else sr.aw++; sr.games.push({h,a,hs,as}); if(sr.hw===4||sr.aw===4) sr.w=sr.hw===4?sr.h:sr.a; }});
+      label:`${PLAYOFF_ROUNDS[sr.round]} 第 ${gn+1} 场`, series:sr,
+      done:(hs,as,ot)=>{ const w=hs>as?h:a; if(w===sr.h) sr.hw++; else sr.aw++; sr.games.push({h,a,hs,as,ot,day}); if(sr.hw===4||sr.aw===4) sr.w=sr.hw===4?sr.h:sr.a; }});
   });
   return out;
+}
+
+// 同一场 NBA 杯小组赛已包含在常规赛赛程里。
+function seasonResults(S,teams){
+  const results=[];
+  const add=(key,day,label,h,a,hs,as,ot)=>{
+    if((teams && !teams.has(h) && !teams.has(a)) || !Number.isFinite(hs) || !Number.isFinite(as)) return;
+    results.push({key,day,label,h,a,hs,as,ot:ot??S.boxes?.[key]?.ot??0});
+  };
+  S.games.forEach(([day,h,a,hs,as,ot,type],n)=>add('r'+n,day,type==='cup'?'NBA 杯小组赛':'常规赛',h,a,hs,as,ot));
+  S.cup?.ko?.forEach(g=>add('cup'+g.id,g.day,CUP_KO_LABELS[g.rd],g.h,g.a,g.score?.[0],g.score?.[1],g.ot));
+  results.sort((a,b)=>a.day-b.day);
+  S.playin?.forEach((g,n)=>add('pi'+n,g.day,'附加赛',g.h,g.a,g.score?.[0],g.score?.[1],g.ot));
+  S.po?.series.forEach(sr=>sr.games.forEach((g,n)=>add(`po${sr.round}${sr.cf}${sr.slot}g${n}`,g.day,
+    `${PLAYOFF_ROUNDS[sr.round]} 第 ${n+1} 场`,g.h,g.a,g.hs,g.as,g.ot)));
+  return results;
 }
 function advancePlayoffs(){
   const S=G.season, cur=S.po.series.filter(sr=>sr.round===S.po.round);
@@ -2733,10 +2770,14 @@ function nextUserGame(){
   const S=G.season; if(!S) return null;
   if(S.phase==='reg'){ const n=S.games.findIndex(g=>g[3]==null && (g[1]===G.team||g[2]===G.team)); const g=n>=0?S.games[n]:null;
     const ck=S.cup&&S.cup.ko&&S.cup.ko.find(x=>x.w==null&&x.h!=null&&(x.h===G.team||x.a===G.team));
-    if(ck && (!g || ck.day<=g[0])) return {key:'cup'+ck.id, day:ck.day, home:ck.h===G.team, opp:ck.h===G.team?ck.a:ck.h, label:{qf:'NBA 杯 1/4 决赛',sf:'NBA 杯半决赛',f:'NBA 杯决赛'}[ck.rd]};
+    if(ck && (!g || ck.day<=g[0])) return {key:'cup'+ck.id, day:ck.day, home:ck.h===G.team, opp:ck.h===G.team?ck.a:ck.h, label:CUP_KO_LABELS[ck.rd]};
     if(!g) return null;
     return {n, key:'r'+n, day:g[0], home:g[1]===G.team, opp:g[1]===G.team?g[2]:g[1], label:g[6]==='cup'?'常规赛 · NBA 杯小组赛':'常规赛'}; }
-  const day=S.phase==='po'?Math.max(S.day,S.poDay??S.day):S.day;
+  let day=S.phase==='po'?Math.max(S.day,S.poDay??S.day):S.day;
+  if(S.phase==='playin'){
+    const pending=S.playin.filter(g=>g.w==null && g.day>=S.day && (g.h===G.team||g.a===G.team));
+    if(pending.length) day=Math.min(...pending.map(g=>g.day));
+  }
   const t=poGamesToday(day).find(x=>x.h===G.team||x.a===G.team);
   if(t) return {key:t.key, day, home:t.h===G.team, opp:t.h===G.team?t.a:t.h, label:t.label, series:t.series};
   return null;
@@ -2747,6 +2788,7 @@ async function advance(mode){
   if(BUSY||LIVE) return; const S=G.season; BUSY=true;
   const startDay=S.day, prog=document.getElementById('advprog');
   try{
+    document.querySelectorAll('.pregame-scout button').forEach(button=>{ button.disabled=true; });
     for(let guard=0; guard<500; guard++){
       if(S.phase==='done' || S.fired) break;
       if(userGameToday() && (mode==='day' || mode==='next' || !G.autoMine)) break;   // 轮到自己的比赛就停下
@@ -2758,11 +2800,17 @@ async function advance(mode){
       if(mode==='regular' && S.phase!=='reg') break;
       if(guard%2===0) await new Promise(r=>setTimeout(r,0));
     }
-  } finally { BUSY=false; }
-  afterDay();
+  } finally {
+    BUSY=false;
+    afterDay();
+  }
 }
 
 // ---------- 首页 ----------
+function pregameScout(opp){
+  const disabled=BUSY?' disabled':'';
+  return `<div class="pregame-scout" data-team="${opp}"><button type="button" id="pregame-opp"${disabled}>对手阵容</button><button type="button" id="pregame-history"${disabled}>交锋记录</button></div>`;
+}
 function vHome(v){
   const S=G.season, t=myTeam(), R=standings(), r=R[G.team];
   const cf=confRank(R,t.conf), seed=cf.findIndex(x=>x.i===G.team)+1;
@@ -2781,9 +2829,9 @@ function vHome(v){
     gameCard=`<div class="card"><h3>今天有比赛 <span class="r">${esc(ug.label||'常规赛')}</span></h3>
       <div style="display:flex;align-items:center;gap:14px;justify-content:center;margin:6px 0 12px">${logo(TEAMS[h],52)}<b><span class="mfull">${esc(TEAMS[h].cn)}</span><span class="mshort">${esc(TEAMS[h].nick)}</span></b><span class="hint">主</span><span style="font-size:18px;color:var(--dim)">VS</span><span class="hint">客</span><b><span class="mfull">${esc(TEAMS[a].cn)}</span><span class="mshort">${esc(TEAMS[a].nick)}</span></b>${logo(TEAMS[a],52)}</div>
       <div class="hint" style="text-align:center;margin-bottom:10px">${esc(o.cn)} ${orr.w}-${orr.l} · 前 8 人均值 ${o.top8.toFixed(1)}${ug.series?`<div>${seriesLine(ug.series)}</div>`:''}</div>
-      ${t.players.filter(p=>!(p.injury>0)).length<5?'<p class="bad">可上场球员不足五人，继续比赛将判负；可先到自由球员页补员。</p>':''}<div class="ctrl" style="justify-content:center"><button class="pri" id="golive" style="padding:9px 26px">看直播</button><button id="goquick">直接出结果</button><button id="gotac">先调战术</button><button id="pregame-opp" data-team="${o.i}">对手阵容</button></div></div>`;
+      ${t.players.filter(p=>!(p.injury>0)).length<5?'<p class="bad">可上场球员不足五人，继续比赛将判负；可先到自由球员页补员。</p>':''}<div class="ctrl pregame-actions"><button class="pri" id="golive" style="padding:9px 26px">看直播</button><button id="goquick">直接出结果</button><button id="gotac">先调战术</button>${pregameScout(o.i)}</div></div>`;
   } else {
-    gameCard=`<div class="card"><h3>下一场 <span class="r">${ng?esc(ng.label):''}</span></h3>${ng?`<div style="display:flex;align-items:center;gap:10px">${logo(TEAMS[ng.opp],36)}<div><b>${ng.home?'主场':'客场'} 对 ${esc(TEAMS[ng.opp].cn)}</b><div class="hint">${ng.series?'今日休息 · ':''}${dateTxt(ng.day,true)}开赛</div>${ng.series?`<div class="hint">${seriesLine(ng.series)}</div>`:''}</div></div>`:'<div class="hint">暂时没有你的比赛</div>'}</div>`;
+    gameCard=`<div class="card"><h3>下一场 <span class="r">${ng?esc(ng.label):''}</span></h3>${ng?`<div style="display:flex;align-items:center;gap:10px">${logo(TEAMS[ng.opp],36)}<div><b>${ng.home?'主场':'客场'} 对 ${esc(TEAMS[ng.opp].cn)}</b><div class="hint">${ng.series?'今日休息 · ':''}${dateTxt(ng.day,true)}开赛</div>${ng.series?`<div class="hint">${seriesLine(ng.series)}</div>`:''}</div></div><div class="ctrl pregame-actions">${pregameScout(ng.opp)}</div>`:'<div class="hint">暂时没有你的比赛</div>'}</div>`;
   }
   const adv = (S.phase==='done'||S.fired)?'':`<div class="card"><h3>推进 <span class="r" id="advprog"></span></h3><div class="ctrl advgrid" style="margin-top:0">
       <button data-adv="day" ${ug?'disabled':''}>下一天</button><button data-adv="next" ${ug?'disabled':''}>到下一场</button><button data-adv="week">模拟一周</button>
@@ -2812,7 +2860,12 @@ function vHome(v){
   if(q('#golive')) q('#golive').onclick=startLive;
   if(q('#goquick')) q('#goquick').onclick=quickUserGame;
   if(q('#gotac')) q('#gotac').onclick=()=>{ G.view='tac'; render(); };
-  if(q('#pregame-opp')) q('#pregame-opp').onclick=e=>showOpponentRoster(TEAMS[e.currentTarget.dataset.team]);
+  const scout=q('.pregame-scout');
+  if(scout){
+    const opponent=TEAMS[scout.dataset.team];
+    q('#pregame-opp').onclick=()=>showOpponentRoster(opponent);
+    q('#pregame-history').onclick=()=>showOpponentHistory(opponent);
+  }
   if(q('#lockerroom')) q('#lockerroom').onclick=()=>{ G.view='train'; render(); };
   if(q('#tooff')) q('#tooff').onclick=()=>{ startOffseason(); G.view='off'; render(); };
   if(q('#newteam')) q('#newteam').onclick=()=>{ G.team=null; G.rot=null; G.tac=null; save(); render(); };
@@ -2823,13 +2876,50 @@ function vHome(v){
 function miniStand(cf){
   return `<table><tbody>${cf.map((r,k)=>`<tr style="${r.i===G.team?'background:var(--selected)':''}${k===6||k===10?';border-top:2px solid var(--line-strong)':''}"><td class="n">${k+1}</td><td>${logo(TEAMS[r.i],16)} ${esc(TEAMS[r.i].nick)}</td><td class="n">${r.w}-${r.l}</td><td class="n hint">${r.gb?r.gb.toFixed(1):'-'}</td></tr>`).join('')}</tbody></table>`;
 }
-function showBox(key){
+
+function showOpponentHistory(opp){
+  const S=G.season, team=G.team, m=document.getElementById('modal');
+  const matchup=g=>Number.isFinite(g?.hs)&&Number.isFinite(g.as)&&((g.h===team&&g.a===opp.i)||(g.a===team&&g.h===opp.i));
+  const current=seasonResults(S,new Set([team])).filter(matchup);
+  const archived=Object.entries(W.gameHistory||{}).filter(([year,games])=>Number.isInteger(+year)&&+year<S.year&&Array.isArray(games)).sort(([a],[b])=>b-a)
+    .map(([year,games])=>({year:+year,games:games.filter(matchup)})).filter(entry=>entry.games.length);
+  const score=g=>g.h===team?[g.hs,g.as]:[g.as,g.hs];
+  const seasonLabel=year=>`${year}-${String((year+1)%100).padStart(2,'0')} 赛季`;
+  const group=(year,games)=>{
+    let wins=0, margin=0;
+    const rows=games.slice().reverse().map(g=>{
+      const [my,other]=score(g), won=my>other;
+      wins+=Number(won); margin+=my-other;
+      const date=Number.isInteger(g.day)?new Date(year,9,20+g.day):null;
+      const details=[date&&`${date.getMonth()+1}月${date.getDate()}日`,g.h===team?'主场':'客场',g.ot?'加时':null].filter(Boolean).join(' · ');
+      return `<li class="h2h-game"><div><b>${esc(g.label)}</b><div class="hint">${details}</div></div>
+        <div class="h2h-score"><span class="pill" style="background:${won?'var(--badge-win)':'var(--badge-loss)'}">${won?'胜':'负'}</span><b>${my}–${other}</b></div>
+        ${year===S.year&&S.boxes?.[g.key]?`<button type="button" data-h2h-box="${esc(g.key)}">技术统计</button>`:''}</li>`;
+    }).join('');
+    const average=games.length?margin/games.length:0;
+    return `<section class="h2h-season"><h2>${seasonLabel(year)}</h2>${games.length?
+      `<div class="h2h-summary"><strong>${wins} 胜 ${games.length-wins} 负</strong><span class="hint">场均分差 ${average>0?'+':''}${average.toFixed(1)}</span></div>
+      <ul class="h2h-games">${rows}</ul>`:'<p class="hint">本赛季还未交手。</p>'}</section>`;
+  };
+  m.innerHTML=`<div class="modal"><div class="box h2h-box"><div class="h2h-heading"><h1>交锋记录</h1><button type="button" id="h2h-close">关闭</button></div>
+    <div class="h2h-matchup">${logo(TEAMS[team],26)} <b>${esc(TEAMS[team].nick)}</b><span class="hint">对</span><b>${esc(opp.nick)}</b> ${logo(opp,26)}</div>
+    <p class="hint">比分以本队在前</p>
+    ${group(S.year,current)}
+    ${archived.length?`<details class="h2h-archive"><summary>往季交锋 · ${archived.reduce((n,entry)=>n+entry.games.length,0)} 场</summary>${archived.map(entry=>group(entry.year,entry.games)).join('')}</details>`:''}
+  </div></div>`;
+  m.querySelector('#h2h-close').onclick=closeModal;
+  m.querySelectorAll('[data-h2h-box]').forEach(button=>button.onclick=()=>showBox(button.dataset.h2hBox,()=>showOpponentHistory(opp)));
+  m.querySelector('.modal').onclick=e=>{ if(e.target.classList.contains('modal')) closeModal(); };
+}
+
+function showBox(key,back){
   const B=G.season.boxes[key]; if(!B) return;
   const m=document.getElementById('modal');
   m.innerHTML=`<div class="modal"><div class="box" style="max-width:980px"><div style="display:flex;align-items:center;gap:12px;justify-content:center;margin-bottom:6px">${logo(TEAMS[B.h],36)}<b>${esc(TEAMS[B.h].cn)}</b><span style="font-size:24px;font-weight:800">${B.score[0]} : ${B.score[1]}</span><b>${esc(TEAMS[B.a].cn)}</b>${logo(TEAMS[B.a],36)}</div>
    <div class="hint" style="text-align:center">${B.q[0].map((x,i)=>`${i<4?'第'+(i+1)+'节':'加时'} ${x}-${B.q[1][i]}`).join(' · ')}</div>
-   ${boxHTML(B.box, s=>TEAMS[s===0?B.h:B.a], true)}<div style="text-align:right"><button onclick="closeModal()">关闭</button></div></div></div>`;
-  bindPlayerLinks(m,p=>showPlayer(p,()=>showBox(key)));
+   ${boxHTML(B.box, s=>TEAMS[s===0?B.h:B.a], true)}<div style="text-align:right"><button type="button" id="box-close">${back?'返回交锋记录':'关闭'}</button></div></div></div>`;
+  m.querySelector('#box-close').onclick=back||closeModal;
+  bindPlayerLinks(m,p=>showPlayer(p,()=>showBox(key,back)));
   m.querySelector('.modal').onclick=e=>{ if(e.target.classList.contains('modal')) closeModal(); };
 }
 
@@ -3444,6 +3534,11 @@ function offNext(){
 }
 function startNewSeason(){
   const O=W.off, y=O.year;
+  const S=G.season;
+  // 旧档没有完整的执教球队记录，保留该赛季的联盟赛果以免漏档。
+  const managed=Array.isArray(S.managedTeams)?new Set(S.managedTeams):null;
+  const results=seasonResults(S,managed).map(({day,label,h,a,hs,as,ot})=>({day,label,h,a,hs,as,ot}));
+  (W.gameHistory??={})[S.year]=results;
   // 旧的选秀权年份清掉，补上后年的
   Object.keys(W.picks).forEach(k=>{ if(+k<y+1) delete W.picks[k]; }); ensurePicks(y+1); ensurePicks(y+2);
   W.dead && Object.keys(W.dead).forEach(k=>W.dead[k]=W.dead[k].filter(d=>d.exp>y));
@@ -4384,9 +4479,8 @@ function cupPropagate(S){
 }
 function cupGamesToday(){
   const S=G.season; if(!S || S.phase!=='reg' || !S.cup || !S.cup.ko) return [];
-  const lab={qf:'NBA 杯 1/4 决赛', sf:'NBA 杯半决赛', f:'NBA 杯决赛'};
-  return S.cup.ko.map((x,k)=>({x,k})).filter(({x})=>x.day===S.day && x.w==null && x.h!=null && x.a!=null).map(({x,k})=>({h:x.h, a:x.a, n:7000+k, key:'cup'+x.id, label:lab[x.rd],
-    done:(hs,as)=>{ x.w=hs>as?x.h:x.a; x.score=[hs,as]; cupPropagate(S); }}));
+  return S.cup.ko.map((x,k)=>({x,k})).filter(({x})=>x.day===S.day && x.w==null && x.h!=null && x.a!=null).map(({x,k})=>({h:x.h, a:x.a, n:7000+k, key:'cup'+x.id, label:CUP_KO_LABELS[x.rd],
+    done:(hs,as,ot)=>{ x.w=hs>as?x.h:x.a; x.score=[hs,as]; x.ot=ot; cupPropagate(S); }}));
 }
 function cupDaily(S){ // 在 endDay 里调用
   if(!S.cup || S.phase!=='reg') return;

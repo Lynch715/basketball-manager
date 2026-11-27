@@ -136,8 +136,25 @@ input[type=number]{width:58px;text-align:right}
 #pbp div .t{color:var(--dim2);font-variant-numeric:tabular-nums;flex:0 0 64px;font-size:12px}
 #pbp div.sc{background:var(--play-score)}#pbp div.q{color:var(--acc);font-weight:700;justify-content:center}
 .ctrl{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.pregame-actions,.pregame-scout{justify-content:center}
+.pregame-scout{display:flex;gap:7px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
 .modal>.box{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:16px;max-width:760px;width:100%;max-height:88vh;overflow-y:auto}
+.modal>.h2h-box{max-width:480px}
+.h2h-heading,.h2h-matchup,.h2h-summary,.h2h-game,.h2h-score{display:flex;align-items:center;gap:8px}
+.h2h-heading{justify-content:space-between}
+.h2h-heading h1{margin:0}
+.h2h-matchup{margin:10px 0 4px}
+.h2h-season{margin-top:14px}
+.h2h-season h2{margin:0 0 6px;font-size:14px}
+.h2h-summary{justify-content:space-between;padding:9px 10px;background:var(--bg3);border-radius:6px}
+.h2h-summary strong{font-size:16px}
+.h2h-games{list-style:none;margin:4px 0 0;padding:0}
+.h2h-game{min-height:48px;padding:6px 0;border-bottom:1px solid var(--divider)}
+.h2h-game button{white-space:nowrap;padding-inline:8px}
+.h2h-score{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.h2h-archive{margin-top:14px;border-top:1px solid var(--line)}
+.h2h-archive summary{padding:12px 0 2px;cursor:pointer}
 .selrow{cursor:pointer}.selrow.sel td{background:var(--selected)}
 .fitbar{display:flex;align-items:center;gap:6px}
 .syscard{border:1px solid var(--line);border-radius:7px;padding:9px 10px;cursor:pointer;background:var(--bg)}
@@ -200,6 +217,7 @@ td.wrap{white-space:normal;min-width:120px}
   .card select{max-width:100%}
   /* 手机：按钮和输入框加高到手指好点的尺寸；输入框 16px，避免 iPhone 聚焦时自动放大 */
   button{min-height:40px;padding:8px 14px}
+  .pregame-scout{flex-basis:100%}
   button.sm{min-height:34px;padding:6px 11px;font-size:13px}
   .player-link,.jersey-form input{min-height:36px}
   select,input[type=number]{font-size:16px;min-height:38px;padding:6px 8px}

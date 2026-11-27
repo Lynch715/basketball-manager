@@ -9,6 +9,8 @@ function dayOf(dt){ return Math.round((dt - SEASON_START)/86400000); }
 function dateOf(d){ const x=new Date(SEASON_START); x.setDate(x.getDate()+d); return x; }
 const WEEK='日一二三四五六';
 function dateTxt(d, withWeek){ const x=dateOf(d); return `${x.getMonth()+1}月${x.getDate()}日${withWeek?' 周'+WEEK[x.getDay()]:''}`; }
+const PLAYOFF_ROUNDS=['','首轮','分区半决赛','分区决赛','总决赛'];
+const CUP_KO_LABELS={qf:'NBA 杯 1/4 决赛',sf:'NBA 杯半决赛',f:'NBA 杯决赛'};
 
 function srand(seed){ let a=seed>>>0; return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
@@ -70,7 +72,7 @@ function newSeason(year){
   const seed=(Date.now()%1e9)|0;
   const cupGroups=drawCupGroups(seed);
   const S={ year, seed, day:0, phase:'reg', games:genSchedule(seed, cupPairSet(cupGroups)), boxes:{}, ps:{}, pps:{}, cond:{}, inj:{},
-    inbox:[], playin:null, po:null, awards:null, champion:null, lastMonth:SEASON_START.getMonth(), userFinal:null, ovr0:{} };
+    inbox:[], playin:null, po:null, awards:null, champion:null, lastMonth:SEASON_START.getMonth(), userFinal:null, ovr0:{}, managedTeams:[G.team] };
   TEAMS.forEach(t=>t.players.forEach(p=>S.ovr0[p.id]=p.ovr));
   S.cup={groups:cupGroups, ko:null, champ:null}; ensureDraftClass(year+1); ensurePicks(year+1); ensurePicks(year+2);
   // 老板目标
@@ -349,7 +351,7 @@ function seriesSeedRank(sr){ // 主场优势：战绩更好的一方
 function poGamesToday(day=G.season.day){
   const S=G.season, out=[];
   if(S.phase==='playin'){
-    S.playin.forEach((x,k)=>{ if(x.w==null && x.day===day) out.push({h:x.h,a:x.a,n:5000+k,key:'pi'+k,label:`附加赛 ${x.cf}部 ${x.tag==='7v8'?'第 7 对第 8':x.tag==='9v10'?'第 9 对第 10':'争夺 8 号种子'}`,done:(hs,as)=>{ x.w=hs>as?x.h:x.a; x.score=[hs,as]; }}); });
+    S.playin.forEach((x,k)=>{ if(x.w==null && x.day===day) out.push({h:x.h,a:x.a,n:5000+k,key:'pi'+k,label:`附加赛 ${x.cf}部 ${x.tag==='7v8'?'第 7 对第 8':x.tag==='9v10'?'第 9 对第 10':'争夺 8 号种子'}`,done:(hs,as,ot)=>{ x.w=hs>as?x.h:x.a; x.score=[hs,as]; x.ot=ot; }}); });
     return out;
   }
   if(S.phase!=='po' || day<S.poDay) return out;
@@ -358,10 +360,26 @@ function poGamesToday(day=G.season.day){
     const homeHigher=[0,1,4,6].includes(gn);
     const h=homeHigher?higher:lower, a=homeHigher?lower:higher;
     out.push({h,a,n:6000+S.po.round*100+sr.slot*10+(sr.cf==='西'?50:0)+gn, key:`po${S.po.round}${sr.cf}${sr.slot}g${gn}`,
-      label:`${['','首轮','分区半决赛','分区决赛','总决赛'][sr.round]} 第 ${gn+1} 场`, series:sr,
-      done:(hs,as)=>{ const w=hs>as?h:a; if(w===sr.h) sr.hw++; else sr.aw++; sr.games.push({h,a,hs,as}); if(sr.hw===4||sr.aw===4) sr.w=sr.hw===4?sr.h:sr.a; }});
+      label:`${PLAYOFF_ROUNDS[sr.round]} 第 ${gn+1} 场`, series:sr,
+      done:(hs,as,ot)=>{ const w=hs>as?h:a; if(w===sr.h) sr.hw++; else sr.aw++; sr.games.push({h,a,hs,as,ot,day}); if(sr.hw===4||sr.aw===4) sr.w=sr.hw===4?sr.h:sr.a; }});
   });
   return out;
+}
+
+// 同一场 NBA 杯小组赛已包含在常规赛赛程里。
+function seasonResults(S,teams){
+  const results=[];
+  const add=(key,day,label,h,a,hs,as,ot)=>{
+    if((teams && !teams.has(h) && !teams.has(a)) || !Number.isFinite(hs) || !Number.isFinite(as)) return;
+    results.push({key,day,label,h,a,hs,as,ot:ot??S.boxes?.[key]?.ot??0});
+  };
+  S.games.forEach(([day,h,a,hs,as,ot,type],n)=>add('r'+n,day,type==='cup'?'NBA 杯小组赛':'常规赛',h,a,hs,as,ot));
+  S.cup?.ko?.forEach(g=>add('cup'+g.id,g.day,CUP_KO_LABELS[g.rd],g.h,g.a,g.score?.[0],g.score?.[1],g.ot));
+  results.sort((a,b)=>a.day-b.day);
+  S.playin?.forEach((g,n)=>add('pi'+n,g.day,'附加赛',g.h,g.a,g.score?.[0],g.score?.[1],g.ot));
+  S.po?.series.forEach(sr=>sr.games.forEach((g,n)=>add(`po${sr.round}${sr.cf}${sr.slot}g${n}`,g.day,
+    `${PLAYOFF_ROUNDS[sr.round]} 第 ${n+1} 场`,g.h,g.a,g.hs,g.as,g.ot)));
+  return results;
 }
 function advancePlayoffs(){
   const S=G.season, cur=S.po.series.filter(sr=>sr.round===S.po.round);

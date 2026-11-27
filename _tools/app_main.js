@@ -219,6 +219,7 @@ function vPick(v){
     const S=G.season;
     if(S && S.phase==='done' && !W.off){ G.board={conf:55}; S.fired=false; startOffseason(); G.view='off'; }       // 赛季末换队：带新球队进休赛期
     else if(S && !W.off && S.phase!=='done'){ S.fired=false; const rank=TEAMS.slice().sort((a,b)=>b.top8-a.top8).findIndex(t=>t.i===G.team)+1; const tier=rank<=3?0:rank<=8?1:rank<=16?2:rank<=22?3:4;
+      if(Array.isArray(S.managedTeams) && !S.managedTeams.includes(G.team)) S.managedTeams.push(G.team);
       S.board={rank,tier,conf:55}; S.inbox.push({d:S.day,t:'新的工作',b:`你接手了${TEAMS[G.team].cn}。老板的要求：${GOALS[tier].txt}。`}); G.view='home'; }   // 赛季中途接手
     else if(W.off){ G.view='off'; }
     else { G.board=null; newSeason(W.year); G.view='home'; }

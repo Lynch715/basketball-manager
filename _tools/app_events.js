@@ -46,9 +46,8 @@ function cupPropagate(S){
 }
 function cupGamesToday(){
   const S=G.season; if(!S || S.phase!=='reg' || !S.cup || !S.cup.ko) return [];
-  const lab={qf:'NBA 杯 1/4 决赛', sf:'NBA 杯半决赛', f:'NBA 杯决赛'};
-  return S.cup.ko.map((x,k)=>({x,k})).filter(({x})=>x.day===S.day && x.w==null && x.h!=null && x.a!=null).map(({x,k})=>({h:x.h, a:x.a, n:7000+k, key:'cup'+x.id, label:lab[x.rd],
-    done:(hs,as)=>{ x.w=hs>as?x.h:x.a; x.score=[hs,as]; cupPropagate(S); }}));
+  return S.cup.ko.map((x,k)=>({x,k})).filter(({x})=>x.day===S.day && x.w==null && x.h!=null && x.a!=null).map(({x,k})=>({h:x.h, a:x.a, n:7000+k, key:'cup'+x.id, label:CUP_KO_LABELS[x.rd],
+    done:(hs,as,ot)=>{ x.w=hs>as?x.h:x.a; x.score=[hs,as]; x.ot=ot; cupPropagate(S); }}));
 }
 function cupDaily(S){ // 在 endDay 里调用
   if(!S.cup || S.phase!=='reg') return;

@@ -535,6 +535,11 @@ function offNext(){
 }
 function startNewSeason(){
   const O=W.off, y=O.year;
+  const S=G.season;
+  // 旧档没有完整的执教球队记录，保留该赛季的联盟赛果以免漏档。
+  const managed=Array.isArray(S.managedTeams)?new Set(S.managedTeams):null;
+  const results=seasonResults(S,managed).map(({day,label,h,a,hs,as,ot})=>({day,label,h,a,hs,as,ot}));
+  (W.gameHistory??={})[S.year]=results;
   // 旧的选秀权年份清掉，补上后年的
   Object.keys(W.picks).forEach(k=>{ if(+k<y+1) delete W.picks[k]; }); ensurePicks(y+1); ensurePicks(y+2);
   W.dead && Object.keys(W.dead).forEach(k=>W.dead[k]=W.dead[k].filter(d=>d.exp>y));

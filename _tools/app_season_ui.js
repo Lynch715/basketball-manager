@@ -23,10 +23,14 @@ function nextUserGame(){
   const S=G.season; if(!S) return null;
   if(S.phase==='reg'){ const n=S.games.findIndex(g=>g[3]==null && (g[1]===G.team||g[2]===G.team)); const g=n>=0?S.games[n]:null;
     const ck=S.cup&&S.cup.ko&&S.cup.ko.find(x=>x.w==null&&x.h!=null&&(x.h===G.team||x.a===G.team));
-    if(ck && (!g || ck.day<=g[0])) return {key:'cup'+ck.id, day:ck.day, home:ck.h===G.team, opp:ck.h===G.team?ck.a:ck.h, label:{qf:'NBA 杯 1/4 决赛',sf:'NBA 杯半决赛',f:'NBA 杯决赛'}[ck.rd]};
+    if(ck && (!g || ck.day<=g[0])) return {key:'cup'+ck.id, day:ck.day, home:ck.h===G.team, opp:ck.h===G.team?ck.a:ck.h, label:CUP_KO_LABELS[ck.rd]};
     if(!g) return null;
     return {n, key:'r'+n, day:g[0], home:g[1]===G.team, opp:g[1]===G.team?g[2]:g[1], label:g[6]==='cup'?'常规赛 · NBA 杯小组赛':'常规赛'}; }
-  const day=S.phase==='po'?Math.max(S.day,S.poDay??S.day):S.day;
+  let day=S.phase==='po'?Math.max(S.day,S.poDay??S.day):S.day;
+  if(S.phase==='playin'){
+    const pending=S.playin.filter(g=>g.w==null && g.day>=S.day && (g.h===G.team||g.a===G.team));
+    if(pending.length) day=Math.min(...pending.map(g=>g.day));
+  }
   const t=poGamesToday(day).find(x=>x.h===G.team||x.a===G.team);
   if(t) return {key:t.key, day, home:t.h===G.team, opp:t.h===G.team?t.a:t.h, label:t.label, series:t.series};
   return null;
@@ -37,6 +41,7 @@ async function advance(mode){
   if(BUSY||LIVE) return; const S=G.season; BUSY=true;
   const startDay=S.day, prog=document.getElementById('advprog');
   try{
+    document.querySelectorAll('.pregame-scout button').forEach(button=>{ button.disabled=true; });
     for(let guard=0; guard<500; guard++){
       if(S.phase==='done' || S.fired) break;
       if(userGameToday() && (mode==='day' || mode==='next' || !G.autoMine)) break;   // 轮到自己的比赛就停下
@@ -48,11 +53,17 @@ async function advance(mode){
       if(mode==='regular' && S.phase!=='reg') break;
       if(guard%2===0) await new Promise(r=>setTimeout(r,0));
     }
-  } finally { BUSY=false; }
-  afterDay();
+  } finally {
+    BUSY=false;
+    afterDay();
+  }
 }
 
 // ---------- 首页 ----------
+function pregameScout(opp){
+  const disabled=BUSY?' disabled':'';
+  return `<div class="pregame-scout" data-team="${opp}"><button type="button" id="pregame-opp"${disabled}>对手阵容</button><button type="button" id="pregame-history"${disabled}>交锋记录</button></div>`;
+}
 function vHome(v){
   const S=G.season, t=myTeam(), R=standings(), r=R[G.team];
   const cf=confRank(R,t.conf), seed=cf.findIndex(x=>x.i===G.team)+1;
@@ -71,9 +82,9 @@ function vHome(v){
     gameCard=`<div class="card"><h3>今天有比赛 <span class="r">${esc(ug.label||'常规赛')}</span></h3>
       <div style="display:flex;align-items:center;gap:14px;justify-content:center;margin:6px 0 12px">${logo(TEAMS[h],52)}<b><span class="mfull">${esc(TEAMS[h].cn)}</span><span class="mshort">${esc(TEAMS[h].nick)}</span></b><span class="hint">主</span><span style="font-size:18px;color:var(--dim)">VS</span><span class="hint">客</span><b><span class="mfull">${esc(TEAMS[a].cn)}</span><span class="mshort">${esc(TEAMS[a].nick)}</span></b>${logo(TEAMS[a],52)}</div>
       <div class="hint" style="text-align:center;margin-bottom:10px">${esc(o.cn)} ${orr.w}-${orr.l} · 前 8 人均值 ${o.top8.toFixed(1)}${ug.series?`<div>${seriesLine(ug.series)}</div>`:''}</div>
-      ${t.players.filter(p=>!(p.injury>0)).length<5?'<p class="bad">可上场球员不足五人，继续比赛将判负；可先到自由球员页补员。</p>':''}<div class="ctrl" style="justify-content:center"><button class="pri" id="golive" style="padding:9px 26px">看直播</button><button id="goquick">直接出结果</button><button id="gotac">先调战术</button><button id="pregame-opp" data-team="${o.i}">对手阵容</button></div></div>`;
+      ${t.players.filter(p=>!(p.injury>0)).length<5?'<p class="bad">可上场球员不足五人，继续比赛将判负；可先到自由球员页补员。</p>':''}<div class="ctrl pregame-actions"><button class="pri" id="golive" style="padding:9px 26px">看直播</button><button id="goquick">直接出结果</button><button id="gotac">先调战术</button>${pregameScout(o.i)}</div></div>`;
   } else {
-    gameCard=`<div class="card"><h3>下一场 <span class="r">${ng?esc(ng.label):''}</span></h3>${ng?`<div style="display:flex;align-items:center;gap:10px">${logo(TEAMS[ng.opp],36)}<div><b>${ng.home?'主场':'客场'} 对 ${esc(TEAMS[ng.opp].cn)}</b><div class="hint">${ng.series?'今日休息 · ':''}${dateTxt(ng.day,true)}开赛</div>${ng.series?`<div class="hint">${seriesLine(ng.series)}</div>`:''}</div></div>`:'<div class="hint">暂时没有你的比赛</div>'}</div>`;
+    gameCard=`<div class="card"><h3>下一场 <span class="r">${ng?esc(ng.label):''}</span></h3>${ng?`<div style="display:flex;align-items:center;gap:10px">${logo(TEAMS[ng.opp],36)}<div><b>${ng.home?'主场':'客场'} 对 ${esc(TEAMS[ng.opp].cn)}</b><div class="hint">${ng.series?'今日休息 · ':''}${dateTxt(ng.day,true)}开赛</div>${ng.series?`<div class="hint">${seriesLine(ng.series)}</div>`:''}</div></div><div class="ctrl pregame-actions">${pregameScout(ng.opp)}</div>`:'<div class="hint">暂时没有你的比赛</div>'}</div>`;
   }
   const adv = (S.phase==='done'||S.fired)?'':`<div class="card"><h3>推进 <span class="r" id="advprog"></span></h3><div class="ctrl advgrid" style="margin-top:0">
       <button data-adv="day" ${ug?'disabled':''}>下一天</button><button data-adv="next" ${ug?'disabled':''}>到下一场</button><button data-adv="week">模拟一周</button>
@@ -102,7 +113,12 @@ function vHome(v){
   if(q('#golive')) q('#golive').onclick=startLive;
   if(q('#goquick')) q('#goquick').onclick=quickUserGame;
   if(q('#gotac')) q('#gotac').onclick=()=>{ G.view='tac'; render(); };
-  if(q('#pregame-opp')) q('#pregame-opp').onclick=e=>showOpponentRoster(TEAMS[e.currentTarget.dataset.team]);
+  const scout=q('.pregame-scout');
+  if(scout){
+    const opponent=TEAMS[scout.dataset.team];
+    q('#pregame-opp').onclick=()=>showOpponentRoster(opponent);
+    q('#pregame-history').onclick=()=>showOpponentHistory(opponent);
+  }
   if(q('#lockerroom')) q('#lockerroom').onclick=()=>{ G.view='train'; render(); };
   if(q('#tooff')) q('#tooff').onclick=()=>{ startOffseason(); G.view='off'; render(); };
   if(q('#newteam')) q('#newteam').onclick=()=>{ G.team=null; G.rot=null; G.tac=null; save(); render(); };
@@ -113,13 +129,50 @@ function vHome(v){
 function miniStand(cf){
   return `<table><tbody>${cf.map((r,k)=>`<tr style="${r.i===G.team?'background:var(--selected)':''}${k===6||k===10?';border-top:2px solid var(--line-strong)':''}"><td class="n">${k+1}</td><td>${logo(TEAMS[r.i],16)} ${esc(TEAMS[r.i].nick)}</td><td class="n">${r.w}-${r.l}</td><td class="n hint">${r.gb?r.gb.toFixed(1):'-'}</td></tr>`).join('')}</tbody></table>`;
 }
-function showBox(key){
+
+function showOpponentHistory(opp){
+  const S=G.season, team=G.team, m=document.getElementById('modal');
+  const matchup=g=>Number.isFinite(g?.hs)&&Number.isFinite(g.as)&&((g.h===team&&g.a===opp.i)||(g.a===team&&g.h===opp.i));
+  const current=seasonResults(S,new Set([team])).filter(matchup);
+  const archived=Object.entries(W.gameHistory||{}).filter(([year,games])=>Number.isInteger(+year)&&+year<S.year&&Array.isArray(games)).sort(([a],[b])=>b-a)
+    .map(([year,games])=>({year:+year,games:games.filter(matchup)})).filter(entry=>entry.games.length);
+  const score=g=>g.h===team?[g.hs,g.as]:[g.as,g.hs];
+  const seasonLabel=year=>`${year}-${String((year+1)%100).padStart(2,'0')} 赛季`;
+  const group=(year,games)=>{
+    let wins=0, margin=0;
+    const rows=games.slice().reverse().map(g=>{
+      const [my,other]=score(g), won=my>other;
+      wins+=Number(won); margin+=my-other;
+      const date=Number.isInteger(g.day)?new Date(year,9,20+g.day):null;
+      const details=[date&&`${date.getMonth()+1}月${date.getDate()}日`,g.h===team?'主场':'客场',g.ot?'加时':null].filter(Boolean).join(' · ');
+      return `<li class="h2h-game"><div><b>${esc(g.label)}</b><div class="hint">${details}</div></div>
+        <div class="h2h-score"><span class="pill" style="background:${won?'var(--badge-win)':'var(--badge-loss)'}">${won?'胜':'负'}</span><b>${my}–${other}</b></div>
+        ${year===S.year&&S.boxes?.[g.key]?`<button type="button" data-h2h-box="${esc(g.key)}">技术统计</button>`:''}</li>`;
+    }).join('');
+    const average=games.length?margin/games.length:0;
+    return `<section class="h2h-season"><h2>${seasonLabel(year)}</h2>${games.length?
+      `<div class="h2h-summary"><strong>${wins} 胜 ${games.length-wins} 负</strong><span class="hint">场均分差 ${average>0?'+':''}${average.toFixed(1)}</span></div>
+      <ul class="h2h-games">${rows}</ul>`:'<p class="hint">本赛季还未交手。</p>'}</section>`;
+  };
+  m.innerHTML=`<div class="modal"><div class="box h2h-box"><div class="h2h-heading"><h1>交锋记录</h1><button type="button" id="h2h-close">关闭</button></div>
+    <div class="h2h-matchup">${logo(TEAMS[team],26)} <b>${esc(TEAMS[team].nick)}</b><span class="hint">对</span><b>${esc(opp.nick)}</b> ${logo(opp,26)}</div>
+    <p class="hint">比分以本队在前</p>
+    ${group(S.year,current)}
+    ${archived.length?`<details class="h2h-archive"><summary>往季交锋 · ${archived.reduce((n,entry)=>n+entry.games.length,0)} 场</summary>${archived.map(entry=>group(entry.year,entry.games)).join('')}</details>`:''}
+  </div></div>`;
+  m.querySelector('#h2h-close').onclick=closeModal;
+  m.querySelectorAll('[data-h2h-box]').forEach(button=>button.onclick=()=>showBox(button.dataset.h2hBox,()=>showOpponentHistory(opp)));
+  m.querySelector('.modal').onclick=e=>{ if(e.target.classList.contains('modal')) closeModal(); };
+}
+
+function showBox(key,back){
   const B=G.season.boxes[key]; if(!B) return;
   const m=document.getElementById('modal');
   m.innerHTML=`<div class="modal"><div class="box" style="max-width:980px"><div style="display:flex;align-items:center;gap:12px;justify-content:center;margin-bottom:6px">${logo(TEAMS[B.h],36)}<b>${esc(TEAMS[B.h].cn)}</b><span style="font-size:24px;font-weight:800">${B.score[0]} : ${B.score[1]}</span><b>${esc(TEAMS[B.a].cn)}</b>${logo(TEAMS[B.a],36)}</div>
    <div class="hint" style="text-align:center">${B.q[0].map((x,i)=>`${i<4?'第'+(i+1)+'节':'加时'} ${x}-${B.q[1][i]}`).join(' · ')}</div>
-   ${boxHTML(B.box, s=>TEAMS[s===0?B.h:B.a], true)}<div style="text-align:right"><button onclick="closeModal()">关闭</button></div></div></div>`;
-  bindPlayerLinks(m,p=>showPlayer(p,()=>showBox(key)));
+   ${boxHTML(B.box, s=>TEAMS[s===0?B.h:B.a], true)}<div style="text-align:right"><button type="button" id="box-close">${back?'返回交锋记录':'关闭'}</button></div></div></div>`;
+  m.querySelector('#box-close').onclick=back||closeModal;
+  bindPlayerLinks(m,p=>showPlayer(p,()=>showBox(key,back)));
   m.querySelector('.modal').onclick=e=>{ if(e.target.classList.contains('modal')) closeModal(); };
 }
 
