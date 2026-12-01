@@ -41,7 +41,7 @@ async function advance(mode){
   if(BUSY||LIVE) return; const S=G.season; BUSY=true;
   const startDay=S.day, prog=document.getElementById('advprog');
   try{
-    document.querySelectorAll('.pregame-scout button').forEach(button=>{ button.disabled=true; });
+    document.querySelectorAll('.pregame-scout button, .pregame-lineup button').forEach(button=>{ button.disabled=true; });
     for(let guard=0; guard<500; guard++){
       if(S.phase==='done' || S.fired) break;
       if(userGameToday() && (mode==='day' || mode==='next' || !G.autoMine)) break;   // 轮到自己的比赛就停下
@@ -60,15 +60,33 @@ async function advance(mode){
 }
 
 // ---------- 首页 ----------
-function pregameScout(opp){
+function pregameReport(game){
+  const team=TEAMS[game.opp], days=Math.max(0,game.day-G.season.day);
+  const projected=team.players.map(p=>p.injury>0 && p.injury<=days?{...p,injury:0}:p);
+  const rotation=E.autoRotation({players:projected});
+  const unavailable=projected.filter(p=>p.injury>0).sort((a,b)=>b.ovr-a.ovr);
+  return {team,game,rotation,unavailable};
+}
+function pregameLineup({rotation}){
+  if(rotation.starters.length<5){
+    return `<p class="pregame-lineup hint">对手预计仅 ${rotation.starters.length} 人可出场</p>`;
+  }
+  return `<section class="pregame-lineup" aria-labelledby="pregame-lineup-title">
+    <h4 id="pregame-lineup-title">预计首发</h4>
+    <ul>${rotation.starters.map((id,i)=>{
+      const p=PBYID[id];
+      return `<li><span class="hint">${POS_CN[POS[i]]}</span>${playerLink(p)}${ovrTag(p.ovr)}</li>`;
+    }).join('')}</ul></section>`;
+}
+function pregameScout(){
   const disabled=BUSY?' disabled':'';
-  return `<div class="pregame-scout" data-team="${opp}"><button type="button" id="pregame-opp"${disabled}>对手阵容</button><button type="button" id="pregame-history"${disabled}>交锋记录</button></div>`;
+  return `<div class="pregame-scout"><button type="button" id="pregame-opp"${disabled}>对手阵容</button><button type="button" id="pregame-history"${disabled}>交锋记录</button></div>`;
 }
 function vHome(v){
   const S=G.season, t=myTeam(), R=standings(), r=R[G.team];
   const cf=confRank(R,t.conf), seed=cf.findIndex(x=>x.i===G.team)+1;
   const ug=userGameToday(), ng=nextUserGame();
-  let gameCard='';
+  let gameCard='', report;
   if(S.fired){
     gameCard=`<div class="card"><h3 class="bad">你被解雇了</h3><p>老板对球队失去了信心。你可以接手另一支球队，从新赛季开始。</p><div style="margin-top:10px"><button class="pri" id="newteam">选择新球队</button></div></div>`;
   } else if(S.phase==='done'){
@@ -79,12 +97,14 @@ function vHome(v){
       <div style="margin-top:10px"><button class="pri" id="tooff">进入休赛期</button> <button id="newteam">换一支球队</button></div></div>`;
   } else if(ug){
     const h=ug.g?ug.g[1]:ug.h, a=ug.g?ug.g[2]:ug.a, o=TEAMS[h===G.team?a:h], orr=R[o.i];
+    report=pregameReport({opp:o.i,day:S.day,label:ug.label||'常规赛'});
     gameCard=`<div class="card"><h3>今天有比赛 <span class="r">${esc(ug.label||'常规赛')}</span></h3>
       <div style="display:flex;align-items:center;gap:14px;justify-content:center;margin:6px 0 12px">${logo(TEAMS[h],52)}<b><span class="mfull">${esc(TEAMS[h].cn)}</span><span class="mshort">${esc(TEAMS[h].nick)}</span></b><span class="hint">主</span><span style="font-size:18px;color:var(--dim)">VS</span><span class="hint">客</span><b><span class="mfull">${esc(TEAMS[a].cn)}</span><span class="mshort">${esc(TEAMS[a].nick)}</span></b>${logo(TEAMS[a],52)}</div>
       <div class="hint" style="text-align:center;margin-bottom:10px">${esc(o.cn)} ${orr.w}-${orr.l} · 前 8 人均值 ${o.top8.toFixed(1)}${ug.series?`<div>${seriesLine(ug.series)}</div>`:''}</div>
-      ${t.players.filter(p=>!(p.injury>0)).length<5?'<p class="bad">可上场球员不足五人，继续比赛将判负；可先到自由球员页补员。</p>':''}<div class="ctrl pregame-actions"><button class="pri" id="golive" style="padding:9px 26px">看直播</button><button id="goquick">直接出结果</button><button id="gotac">先调战术</button>${pregameScout(o.i)}</div></div>`;
+      ${t.players.filter(p=>!(p.injury>0)).length<5?'<p class="bad">可上场球员不足五人，继续比赛将判负；可先到自由球员页补员。</p>':''}${pregameLineup(report)}<div class="ctrl pregame-actions"><button class="pri" id="golive" style="padding:9px 26px">看直播</button><button id="goquick">直接出结果</button><button id="gotac">先调战术</button>${pregameScout()}</div></div>`;
   } else {
-    gameCard=`<div class="card"><h3>下一场 <span class="r">${ng?esc(ng.label):''}</span></h3>${ng?`<div style="display:flex;align-items:center;gap:10px">${logo(TEAMS[ng.opp],36)}<div><b>${ng.home?'主场':'客场'} 对 ${esc(TEAMS[ng.opp].cn)}</b><div class="hint">${ng.series?'今日休息 · ':''}${dateTxt(ng.day,true)}开赛</div>${ng.series?`<div class="hint">${seriesLine(ng.series)}</div>`:''}</div></div><div class="ctrl pregame-actions">${pregameScout(ng.opp)}</div>`:'<div class="hint">暂时没有你的比赛</div>'}</div>`;
+    if(ng) report=pregameReport(ng);
+    gameCard=`<div class="card"><h3>下一场 <span class="r">${ng?esc(ng.label):''}</span></h3>${ng?`<div style="display:flex;align-items:center;gap:10px">${logo(report.team,36)}<div><b>${ng.home?'主场':'客场'} 对 ${esc(report.team.cn)}</b><div class="hint">${ng.series?'今日休息 · ':''}${dateTxt(ng.day,true)}开赛</div>${ng.series?`<div class="hint">${seriesLine(ng.series)}</div>`:''}</div></div>${pregameLineup(report)}<div class="ctrl pregame-actions">${pregameScout()}</div>`:'<div class="hint">暂时没有你的比赛</div>'}</div>`;
   }
   const adv = (S.phase==='done'||S.fired)?'':`<div class="card"><h3>推进 <span class="r" id="advprog"></span></h3><div class="ctrl advgrid" style="margin-top:0">
       <button data-adv="day" ${ug?'disabled':''}>下一天</button><button data-adv="next" ${ug?'disabled':''}>到下一场</button><button data-adv="week">模拟一周</button>
@@ -113,11 +133,11 @@ function vHome(v){
   if(q('#golive')) q('#golive').onclick=startLive;
   if(q('#goquick')) q('#goquick').onclick=quickUserGame;
   if(q('#gotac')) q('#gotac').onclick=()=>{ G.view='tac'; render(); };
-  const scout=q('.pregame-scout');
-  if(scout){
-    const opponent=TEAMS[scout.dataset.team];
-    q('#pregame-opp').onclick=()=>showOpponentRoster(opponent);
-    q('#pregame-history').onclick=()=>showOpponentHistory(opponent);
+  if(report){
+    q('#pregame-opp').onclick=()=>showPregameRoster(report);
+    q('#pregame-history').onclick=()=>showOpponentHistory(report.team);
+    const lineup=q('.pregame-lineup');
+    bindPlayerLinks(lineup,p=>showPlayer(p,closeModal));
   }
   if(q('#lockerroom')) q('#lockerroom').onclick=()=>{ G.view='train'; render(); };
   if(q('#tooff')) q('#tooff').onclick=()=>{ startOffseason(); G.view='off'; render(); };
@@ -125,6 +145,48 @@ function vHome(v){
   v.querySelectorAll('[data-adv]').forEach(b=>b.onclick=()=>advance(b.dataset.adv));
   if(q('#automine')) q('#automine').onchange=e=>{ G.autoMine=e.target.checked; save(); };
   v.querySelectorAll('[data-box]').forEach(el=>el.onclick=()=>showBox(el.dataset.box));
+}
+function showPregameRoster(report){
+  const {team,game,rotation,unavailable}=report, S=G.season;
+  const hasLineup=rotation.starters.length===5;
+  const m=document.getElementById('modal');
+  const row=(p,slot)=>{
+    const q=S.ps?.[p.id], number=jerseyNumber(p.jersey);
+    const avg=q?.g?`场均 ${(q.pts/q.g).toFixed(1)} 分 · ${((q.oreb+q.dreb)/q.g).toFixed(1)} 板 · ${(q.ast/q.g).toFixed(1)} 助`:'尚未出场';
+    const injury=p.injury>0?`<div class="hint">${esc(S.inj?.[p.id]?.name||'受伤')}${injTag(p)}${p.injury<=game.day-S.day?' · 预计赛前伤愈':''}</div>`:'';
+    const minutes=hasLineup && rotation.minutes[p.id]>0?`<div class="hint">预计 ${rotation.minutes[p.id]} 分钟</div>`:'';
+    return `<li class="opponent-roster-row">
+      <div><div>${playerLink(p)}${legendBadge(p)}</div>
+        <div class="hint">${number===null?'':'#'+number+' · '}${slot?'首发'+POS_CN[slot]+' · ':''}${playerPositions(p)} · ${p.age} 岁</div>
+        <div class="hint">常规赛${avg}</div>${injury}</div>
+      <div class="opponent-roster-rating">${ovrTag(p.ovr)} <span class="hint">总评</span>${minutes}</div>
+    </li>`;
+  };
+  const section=(label,rows)=>rows.length?`<section><h2>${label}</h2><ul>${rows.join('')}</ul></section>`:'';
+  const starters=rotation.starters.map((id,i)=>row(PBYID[id],hasLineup?POS[i]:null));
+  const bench=rotation.order.map(id=>row(PBYID[id]));
+  m.innerHTML=`<div class="modal"><div class="box opponent-roster" aria-labelledby="opponent-roster-title">
+    <header class="opponent-roster-heading">
+      ${logo(team,32)}<div><h1 id="opponent-roster-title">${esc(team.cn)}阵容</h1><p class="hint">${dateTxt(game.day,true)} · ${esc(game.label)}</p></div>
+      <button id="opponent-roster-close" type="button">关闭</button>
+    </header>
+    <div class="opponent-roster-body">
+      <p class="hint">${hasLineup?'按当前名单及预计伤愈时间排阵':`预计仅 ${rotation.starters.length} 人可出场，无法排出完整首发`}</p>
+      ${section(hasLineup?'预计首发':'可出场',starters)}
+      ${section('替补',bench)}
+      ${section('预计缺阵',unavailable.map(p=>row(p)))}
+    </div></div></div>`;
+  const body=m.querySelector('.opponent-roster-body');
+  bindPlayerLinks(m,p=>{
+    const scrollTop=body.scrollTop;
+    showPlayer(p,()=>{
+      showPregameRoster(report);
+      m.querySelector('.opponent-roster-body').scrollTop=scrollTop;
+      m.querySelector(`[data-player="${p.id}"]`).focus({preventScroll:true});
+    });
+  });
+  m.querySelector('#opponent-roster-close').onclick=closeModal;
+  m.querySelector('.modal').onclick=e=>{ if(e.target.classList.contains('modal')) closeModal(); };
 }
 function miniStand(cf){
   return `<table><tbody>${cf.map((r,k)=>`<tr style="${r.i===G.team?'background:var(--selected)':''}${k===6||k===10?';border-top:2px solid var(--line-strong)':''}"><td class="n">${k+1}</td><td>${logo(TEAMS[r.i],16)} ${esc(TEAMS[r.i].nick)}</td><td class="n">${r.w}-${r.l}</td><td class="n hint">${r.gb?r.gb.toFixed(1):'-'}</td></tr>`).join('')}</tbody></table>`;

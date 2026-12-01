@@ -263,6 +263,30 @@ check('附加赛休息日能识别已确定的下一场对手',`
   ({today:!!userGameToday(),day:next.day,opponent:next.opp,home:next.home})
 `,{today:false,day:178,opponent:1,home:false});
 
+check('赛前报告按比赛日预计伤愈，比赛当天的首发与引擎一致',`
+  newSeason(2026);
+  const S=G.season, game=nextUserGame(), team=TEAMS[game.opp];
+  const initial=pregameReport(game).rotation.starters;
+  const [first,second]=initial.map(id=>PBYID[id]);
+  S.day=game.day-2;
+  S.inj[first.id]={days:2,name:'脚踝扭伤'};
+  S.inj[second.id]={days:3,name:'膝盖挫伤'};
+  applyPlayerState();
+  const report=pregameReport(game), projected=report.rotation.starters;
+  const didNotRecoverEarly=first.injury===2 && second.injury===3;
+  S.day=game.day;
+  delete S.inj[first.id]; S.inj[second.id].days=1;
+  applyPlayerState();
+  const match=E.createMatch(aiSide(team),aiSide(myTeam()),{seed:42});
+  const compare=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  team.players.forEach(p=>{ p.injury=projected.slice(0,4).includes(p.id)?0:1; });
+  const short=pregameReport(game);
+  ({includesRecovered:projected.includes(first.id),unavailable:report.unavailable[0]?.id===second.id,
+    didNotRecoverEarly,sameStarters:compare(projected,match.teams[0].rot.starters),
+    sameMinutes:compare(report.rotation.minutes,match.teams[0].rot.minutes),
+    shortLineup:short.rotation.starters.length,shortMessage:pregameLineup(short).includes('仅 4 人可出场')})
+`,{includesRecovered:true,unavailable:true,didNotRecoverEarly:true,sameStarters:true,sameMinutes:true,shortLineup:4,shortMessage:true});
+
 check('奢侈税分红总额等于税池，分红差最多一万',`
   newSeason(2026); settleTax();
   const fees=Object.values(G.season.fin), shares=fees.filter(x=>!x.tax).map(x=>x.share);
@@ -281,13 +305,13 @@ async function cacheScope(){
   const events={}, deleted=[], claimed=[];
   vm.runInNewContext(fs.readFileSync(path.join(root,'../sw.js'),'utf8'),{
     self:{addEventListener:(name,fn)=>{ events[name]=fn; },clients:{claim:()=>claimed.push(true)}},
-    caches:{keys:async()=>['bbm-v11-audit','bbm-v12-legend-drafts','bbm-v13-2003-draft','bbm-v14-theme','bbm-v15-2003-draft','bbm-v16-list-layout','bbm-v17-roster-ratings','bbm-v18-trade-finder','bbm-v19-live-lineup','bbm-v20-playoff-rest','bbm-v21-opponent-history','bbm-v22-opponent-history','other-game-v3'],
+    caches:{keys:async()=>['bbm-v11-audit','bbm-v12-legend-drafts','bbm-v13-2003-draft','bbm-v14-theme','bbm-v15-2003-draft','bbm-v16-list-layout','bbm-v17-roster-ratings','bbm-v18-trade-finder','bbm-v19-live-lineup','bbm-v20-playoff-rest','bbm-v21-opponent-history','bbm-v22-opponent-history','bbm-v23-opponent-lineup','other-game-v3'],
       delete:async key=>deleted.push(key)}
   });
   let complete;
   events.activate({waitUntil:p=>{ complete=p; }});
   await complete;
-  assert.deepEqual(deleted,['bbm-v11-audit','bbm-v12-legend-drafts','bbm-v13-2003-draft','bbm-v14-theme','bbm-v15-2003-draft','bbm-v16-list-layout','bbm-v17-roster-ratings','bbm-v18-trade-finder','bbm-v19-live-lineup','bbm-v20-playoff-rest','bbm-v21-opponent-history']);
+  assert.deepEqual(deleted,['bbm-v11-audit','bbm-v12-legend-drafts','bbm-v13-2003-draft','bbm-v14-theme','bbm-v15-2003-draft','bbm-v16-list-layout','bbm-v17-roster-ratings','bbm-v18-trade-finder','bbm-v19-live-lineup','bbm-v20-playoff-rest','bbm-v21-opponent-history','bbm-v22-opponent-history']);
   assert.equal(claimed.length,1);
   console.log('PASS 篮球经理更新只清理自己的旧缓存');
 }
